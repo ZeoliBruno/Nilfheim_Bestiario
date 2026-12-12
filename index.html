@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Grimorio de Niflheim</title>
+  <meta name="description" content="Bestiario de Niflheim con fichas de criaturas y tabla de botín D100." />
+  <meta name="theme-color" content="#0b0d13" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Grimorio" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="preload" href="fonts/cinzel-700.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="min-h-screen selection:bg-amber-500/30">
+
+  <div id="toast-container" class="fixed left-1/2 -translate-x-1/2 z-[90] pointer-events-none flex flex-col items-center gap-2 w-[92%] max-w-md" role="status" aria-live="polite"></div>
+
+  <!-- Drawer de categorías -->
+  <div id="drawer-backdrop" onclick="toggleCategoryDrawer(false)" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-40 hidden transition-opacity opacity-0"></div>
+  <aside id="category-drawer" class="fixed top-0 left-0 bottom-0 w-[86%] max-w-[330px] bg-[#0f131d] border-r border-amber-500/35 z-50 transform -translate-x-full transition-transform duration-200 ease-out flex flex-col shadow-2xl" style="padding-top:var(--safe-t)" aria-label="Categorías">
+    <div class="px-4 py-3 border-b border-amber-500/25 flex items-center justify-between bg-[#131826]">
+      <div class="min-w-0">
+        <h2 class="font-cinzel text-base font-bold text-amber-300 tracking-wide">Categorías</h2>
+        <p id="active-category-subtitle" class="text-xs text-slate-400 truncate">Todas las criaturas</p>
+      </div>
+      <button onclick="toggleCategoryDrawer(false)" class="icon-btn bg-slate-800/90 border border-slate-700 text-slate-300" aria-label="Cerrar menú">✕</button>
+    </div>
+    <div class="p-3 border-b border-slate-800/90 bg-[#111520]">
+      <div class="relative">
+        <input id="drawer-search" type="search" oninput="renderDrawerCategories()" placeholder="Buscar criatura o CR…" class="w-full bg-slate-900/90 border border-amber-500/30 rounded-xl pl-9 pr-3 py-2.5 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-amber-400/70 text-sm" aria-hidden="true">🔍</span>
+      </div>
+    </div>
+    <div id="drawer-content" class="flex-1 overflow-y-auto p-3 space-y-2" style="padding-bottom:calc(12px + var(--safe-b))"></div>
+  </aside>
+
+  <!-- Cabecera fija y compacta -->
+  <header id="app-header" class="sticky top-0 z-30 bg-[#0b0d13]/92 backdrop-blur border-b border-amber-500/20">
+    <div class="max-w-5xl mx-auto px-3 py-2 flex items-center gap-2">
+      <button onclick="toggleCategoryDrawer(true)" class="icon-btn btn-arcane" aria-label="Abrir categorías">☰</button>
+      <label for="creature-select" class="sr-only">Criatura</label>
+      <select id="creature-select" onchange="selectCreature(this.value)" class="flex-1 min-w-0 h-11 bg-slate-900/95 border border-amber-500/40 rounded-xl px-3 font-medium text-amber-100 focus:outline-none focus:border-amber-400 truncate"></select>
+      <div class="relative">
+        <button id="btn-menu" onclick="toggleMenu()" class="icon-btn btn-arcane" aria-label="Más opciones" aria-haspopup="true" aria-expanded="false">⋯</button>
+        <div id="app-menu" class="hidden absolute right-0 top-full mt-2 w-60 rounded-xl card overflow-hidden z-50" role="menu">
+          <button class="menu-item" role="menuitem" onclick="menuAction(() => openCreatureModal(false))"><span aria-hidden="true">＋</span>Nueva criatura</button>
+          <button class="menu-item" role="menuitem" onclick="menuAction(() => openCreatureModal(true))"><span aria-hidden="true">✎</span>Editar esta criatura</button>
+          <button class="menu-item" role="menuitem" id="btn-audio-toggle" onclick="menuAction(toggleAudio)"><span id="audio-icon" aria-hidden="true">🔊</span><span id="audio-label">Sonido activado</span></button>
+          <button class="menu-item" role="menuitem" onclick="menuAction(openJsonModal)"><span aria-hidden="true">⇄</span>Respaldo JSON</button>
+          <button class="menu-item hidden text-amber-300" id="menu-install" role="menuitem"><span aria-hidden="true">⬇</span>Instalar app</button>
+          <p id="menu-ios-hint" class="hidden px-4 py-2.5 text-xs text-slate-400 border-t border-slate-800">En iPhone: Compartir → <b>Añadir a pantalla de inicio</b> para instalarla.</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div id="app-root" class="max-w-5xl mx-auto px-3 sm:px-6 pt-3">
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- ===== PESTAÑA: FICHA ===== -->
+      <section class="tab-panel lg:col-span-5 card rounded-2xl p-3.5 sm:p-5 space-y-3.5" data-tab="ficha" aria-label="Ficha de la criatura">
+
+        <div class="flex items-center gap-3">
+          <div id="creature-portrait-box" class="w-[72px] h-[72px] sm:w-24 sm:h-24 shrink-0 rounded-2xl border-2 border-amber-500/50 bg-slate-950/90 shadow-lg overflow-hidden flex items-center justify-center p-1 [&>svg]:w-full [&>svg]:h-full"></div>
+          <div class="min-w-0 flex-1 space-y-1.5">
+            <h2 id="creature-name" class="font-cinzel text-lg sm:text-2xl font-bold text-amber-200 leading-tight break-words">—</h2>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="creature-category-badge" class="chip chip-gold">Categoría</span>
+              <span id="creature-cr-badge" class="chip chip-cr">CR —</span>
+            </div>
+          </div>
+        </div>
+        <p id="creature-type-line" class="font-crimson italic text-[15px] text-slate-400 -mt-1">—</p>
+
+        <div id="guaranteed-loot-box" class="hidden rounded-xl bg-gradient-to-r from-amber-950/75 via-yellow-900/40 to-amber-950/75 border border-amber-400/50 p-3 space-y-1">
+          <div class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300"><span aria-hidden="true">👑</span><span id="guaranteed-loot-title">Botín garantizado</span></div>
+          <p id="guaranteed-loot-text" class="text-[13px] text-amber-100/95 leading-relaxed"></p>
+        </div>
+
+        <!-- PS -->
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-3">
+            <span class="stat-lbl">Puntos de Salud</span>
+            <span id="ps-badge" class="chip chip-cr text-sm tabular-nums">0 / 0 PS</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden border border-slate-800" role="progressbar" aria-label="Puntos de salud">
+            <div id="ps-bar" class="h-full bg-gradient-to-r from-rose-700 via-red-500 to-rose-400 transition-all duration-300 rounded-full" style="width:100%"></div>
+          </div>
+          <div class="grid grid-cols-5 gap-1.5">
+            <button onclick="adjustPS(-5)" class="ps-btn ps-dmg">−5</button>
+            <button onclick="adjustPS(-1)" class="ps-btn ps-dmg">−1</button>
+            <button onclick="adjustPS('full')" class="ps-btn ps-full">Full</button>
+            <button onclick="adjustPS(1)" class="ps-btn ps-heal">+1</button>
+            <button onclick="adjustPS(5)" class="ps-btn ps-heal">+5</button>
+          </div>
+        </div>
+
+        <!-- Stats vitales -->
+        <div class="grid grid-cols-3 gap-1.5">
+          <div class="stat-box"><div class="stat-lbl">CA</div><div id="stat-ca" class="stat-val text-amber-300">—</div></div>
+          <div class="stat-box"><div class="stat-lbl">Iniciativa</div><div id="stat-init" class="stat-val text-sky-300">—</div></div>
+          <div class="stat-box"><div class="stat-lbl">Bonif.</div><div id="stat-prof" class="stat-val text-purple-300">—</div></div>
+          <div class="stat-box col-span-3 flex items-center justify-between gap-3 px-3"><span class="stat-lbl">Velocidad</span><span id="stat-speed" class="text-sm font-bold text-emerald-300 text-right">—</span></div>
+        </div>
+
+        <div id="abilities-grid" class="grid grid-cols-6 gap-1.5"></div>
+
+        <details class="sec" open>
+          <summary class="text-amber-400">Rasgos y habilidades</summary>
+          <div class="sec-body"><p id="creature-traits" class="font-crimson text-[17px] text-slate-200 leading-relaxed whitespace-pre-line">—</p></div>
+        </details>
+        <details class="sec" open>
+          <summary class="text-rose-400">Acciones en combate</summary>
+          <div class="sec-body"><p id="creature-actions" class="font-crimson text-[17px] text-slate-200 leading-relaxed whitespace-pre-line">—</p></div>
+        </details>
+        <details class="sec !bg-indigo-950/30 !border-indigo-500/30">
+          <summary class="text-indigo-300">Notas del DM</summary>
+          <div class="sec-body"><p id="creature-notes" class="text-[13px] text-indigo-100/90 leading-relaxed whitespace-pre-line">—</p></div>
+        </details>
+      </section>
+
+      <!-- ===== PESTAÑA: BOTÍN ===== -->
+      <section class="tab-panel lg:col-span-7 card rounded-2xl p-3.5 sm:p-5 space-y-3.5" data-tab="botin" aria-label="Tabla de botín">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-cinzel text-lg sm:text-xl font-bold text-amber-300">Tabla de botín D100</h2>
+            <p class="text-xs text-slate-400">Zocchihedron de 100 caras (01–00)</p>
+          </div>
+          <span id="loot-coverage-badge" class="chip chip-ok">100% ✓</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="triggerLootRoll(1)" class="col-span-2 min-h-[48px] rounded-xl btn-gold text-sm sm:text-base tracking-wide flex items-center justify-center gap-2"><span class="text-xl" aria-hidden="true">🎲</span>Tirar D100</button>
+          <button onclick="triggerLootRoll(3)" class="min-h-[48px] rounded-xl btn-arcane text-sm font-bold">Tirar ×3</button>
+        </div>
+
+        <div id="loot-distribution-bar" class="w-full h-2 rounded-full bg-slate-950 overflow-hidden flex border border-slate-800" aria-hidden="true"></div>
+
+        <div class="flex items-center justify-between">
+          <span class="stat-lbl">Resultados posibles</span>
+          <button id="btn-loot-edit" onclick="toggleLootEdit()" aria-pressed="false" class="px-3 min-h-[36px] rounded-lg bg-slate-800/90 border border-slate-700 text-slate-300 text-xs font-semibold">✎ Editar tabla</button>
+        </div>
+        <div id="loot-edit-tools" class="hidden grid grid-cols-2 gap-2">
+          <button onclick="openLootItemModal()" class="min-h-[40px] rounded-xl bg-slate-800/90 border border-amber-500/30 text-amber-200 text-xs font-semibold">＋ Añadir fila</button>
+          <button onclick="autoNormalizeRanges()" class="min-h-[40px] rounded-xl bg-slate-800/90 border border-sky-500/30 text-sky-200 text-xs font-semibold">⚖ Ajustar a 01–00</button>
+        </div>
+
+        <div id="loot-table-list" class="space-y-1.5"></div>
+
+        <details id="roll-history-section" class="sec hidden">
+          <summary class="text-slate-300">Historial <span id="history-count" class="ml-2 chip chip-gold">0</span></summary>
+          <div class="sec-body space-y-2">
+            <div id="roll-history-list" class="space-y-1.5 max-h-48 overflow-y-auto pr-1"></div>
+            <button onclick="clearRollHistory()" class="text-xs text-slate-500 underline underline-offset-2 min-h-[32px]">Limpiar historial</button>
+          </div>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <!-- Navegación inferior (móvil) -->
+  <nav id="bottom-nav" aria-label="Secciones">
+    <button class="nav-btn" data-nav="ficha" onclick="setTab('ficha')"><span class="ico" aria-hidden="true">📜</span>Ficha</button>
+    <button class="nav-roll btn-gold" onclick="triggerLootRoll(1)" aria-label="Tirar D100"><span aria-hidden="true">🎲</span></button>
+    <button class="nav-btn" data-nav="botin" onclick="setTab('botin')"><span class="ico" aria-hidden="true">💎</span>Botín</button>
+  </nav>
+
+  <div id="dice-overlay" class="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm hidden flex flex-col items-center justify-center p-4 overflow-y-auto" style="padding-bottom:calc(16px + var(--safe-b))">
+    <button onclick="closeDiceOverlay()" class="icon-btn btn-arcane absolute right-3 z-10" style="top:calc(12px + var(--safe-t))" aria-label="Cerrar">✕</button>
+    <div id="dice-stage" class="relative w-full max-w-lg flex flex-col items-center justify-center space-y-3 my-auto pt-12">
+
+      <!-- Status Header -->
+      <div class="text-center space-y-1 z-10">
+        <span id="dice-stage-subtitle" class="text-xs uppercase tracking-[0.2em] text-amber-400/90 font-bold">Lanzando Zocchihedron D100</span>
+        <h3 id="dice-stage-title" class="font-cinzel text-xl sm:text-2xl font-extrabold text-amber-100">El destino gira sobre la mesa rúnica...</h3>
+      </div>
+
+      <!-- 3D Canvas Container -->
+      <div class="relative w-full aspect-[4/3] max-h-[250px] sm:max-h-[330px] rounded-2xl bg-gradient-to-b from-[#121726] to-[#080a0f] border border-amber-500/40 shadow-2xl overflow-hidden flex items-center justify-center">
+        <!-- Rotating Rarity Rays behind Canvas when revealed -->
+        <div id="reveal-sunburst" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none opacity-45">
+          <svg class="w-[150%] h-[150%] sunburst-rays" viewBox="0 0 200 200">
+            <g id="sunburst-group" fill="#d4af37">
+              <polygon points="100,100 92,0 108,0" />
+              <polygon points="100,100 145,10 158,20" />
+              <polygon points="100,100 190,55 198,70" />
+              <polygon points="100,100 198,110 192,126" />
+              <polygon points="100,100 165,175 150,186" />
+              <polygon points="100,100 108,200 92,200" />
+              <polygon points="100,100 45,186 30,175" />
+              <polygon points="100,100 8,126 2,110" />
+              <polygon points="100,100 2,70 10,55" />
+              <polygon points="100,100 42,20 55,10" />
+            </g>
+          </svg>
+        </div>
+
+        <!-- Shockwave Ring -->
+        <div id="reveal-shockwave" class="hidden absolute w-36 h-36 rounded-full border-4 border-amber-400 pointer-events-none"></div>
+
+        <!-- 3D Zocchihedron Canvas -->
+        <canvas id="zocchi-canvas" class="w-full h-full block relative z-10"></canvas>
+
+        <!-- Top Crown Indicator Badge -->
+        <div id="top-crown-pill" class="hidden absolute top-2.5 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-slate-950/90 border border-amber-400/70 text-[11px] font-bold text-amber-300 shadow-lg flex items-center gap-1.5">
+          <span>▲ Cara Superior:</span>
+          <span id="top-crown-number" class="text-sm text-white font-extrabold">00</span>
+        </div>
+      </div>
+
+      <!-- Revealed Loot Cards Container -->
+      <div id="reveal-results-container" class="hidden w-full space-y-3 z-20"></div>
+
+      <!-- Close / Reroll Controls -->
+      <div id="reveal-actions" class="hidden w-full grid grid-cols-2 gap-3 pt-1 z-20">
+        <button onclick="rerollCurrent()" class="min-h-[46px] rounded-xl btn-arcane font-bold text-sm flex items-center justify-center gap-2">
+          <span>🎲 Volver a Tirar</span>
+        </button>
+        <button onclick="closeDiceOverlay()" class="min-h-[46px] rounded-xl btn-gold font-bold text-sm flex items-center justify-center gap-2">
+          <span>Recoger Botín ✓</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: CREATE / EDIT CREATURE                                         -->
+  <div id="creature-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-3 overflow-y-auto">
+    <div class="grimorio-card rounded-2xl w-full max-w-xl p-4 sm:p-6 space-y-4 my-auto max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 id="creature-modal-title" class="font-cinzel text-lg font-bold text-amber-300">Nueva Criatura</h3>
+        <button onclick="closeCreatureModal()" class="w-9 h-9 rounded-lg bg-slate-800 text-slate-300 hover:text-amber-300">✕</button>
+      </div>
+
+      <form id="creature-form" onsubmit="saveCreatureForm(event)" class="space-y-3.5 text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Nombre *</label>
+            <input id="f-name" type="text" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Categoría *</label>
+            <select id="f-category" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100"></select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">CR *</label>
+            <input id="f-cr" type="text" value="1" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">PS Máx *</label>
+            <input id="f-ps" type="number" min="1" value="22" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">CA *</label>
+            <input id="f-ca" type="number" min="1" value="13" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Velocidad (pies)</label>
+            <input id="f-speed" type="text" value="30 pies" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Iniciativa</label>
+            <input id="f-init" type="text" value="+2" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Bonif. Comp.</label>
+            <input id="f-prof" type="text" value="+2" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Tipo y Alineamiento</label>
+          <input id="f-type" type="text" value="Monstruosidad mediana, neutral" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+        </div>
+
+        <!-- 6 Abilities -->
+        <div class="grid grid-cols-6 gap-1.5">
+          <div><label class="block text-[10px] text-center text-slate-400">FUE</label><input id="f-str" type="number" value="12" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-center text-xs" /></div>
+          <div><label class="block text-[10px] text-center text-slate-400">DES</label><input id="f-dex" type="number" value="14" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-center text-xs" /></div>
+          <div><label class="block text-[10px] text-center text-slate-400">CON</label><input id="f-con" type="number" value="12" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-center text-xs" /></div>
+          <div><label class="block text-[10px] text-center text-slate-400">INT</label><input id="f-int" type="number" value="10" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-center text-xs" /></div>
+          <div><label class="block text-[10px] text-center text-slate-400">SAB</label><input id="f-wis" type="number" value="11" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-center text-xs" /></div>
+          <div><label class="block text-[10px] text-center text-slate-400">CAR</label><input id="f-cha" type="number" value="10" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-center text-xs" /></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">URL de Imagen Personalizada (opcional)</label>
+          <input id="f-img" type="url" placeholder="https://... (dejar vacío para arte rúnico automático)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Botín Garantizado / Fijo (Guardianes o Jefes)</label>
+          <input id="f-guaranteed" type="text" placeholder="Ej. Orbe de fuego, núcleo elemental..." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Rasgos y Habilidades</label>
+          <textarea id="f-traits" rows="2" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Acciones (en pies y PS)</label>
+          <textarea id="f-actions" rows="2" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Notas del DM</label>
+          <textarea id="f-notes" rows="2" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100"></textarea>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+          <button type="button" id="btn-delete-creature" onclick="deleteCurrentCreature()" class="hidden px-3.5 py-2.5 rounded-xl bg-rose-950/80 border border-rose-500/40 text-rose-200 text-xs font-bold">Eliminar</button>
+          <div class="flex gap-2 ml-auto">
+            <button type="button" onclick="closeCreatureModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Cancelar</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl btn-gold text-xs font-bold">Guardar Criatura</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: ADD / EDIT LOOT ITEM                                           -->
+  <!-- ===================================================================== -->
+  <div id="loot-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-3">
+    <div class="grimorio-card rounded-2xl w-full max-w-md p-4 sm:p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 id="loot-modal-title" class="font-cinzel text-base font-bold text-amber-300">Editar Ítem D100</h3>
+        <button onclick="closeLootItemModal()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300">✕</button>
+      </div>
+
+      <form onsubmit="saveLootItemForm(event)" class="space-y-3 text-sm">
+        <input id="l-index" type="hidden" value="-1" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">D100 Mín (1–100)</label>
+            <input id="l-min" type="number" min="1" max="100" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">D100 Máx (1–100)</label>
+            <input id="l-max" type="number" min="1" max="100" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Descripción de la Recompensa *</label>
+          <input id="l-name" type="text" required placeholder="Ej. Tridente +1 o Núcleo elemental..." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Rareza (Efectos Visuales y Audio)</label>
+          <select id="l-rarity" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100">
+            <option value="comun">Común (Gris / Ceniza)</option>
+            <option value="poco_comun">Poco Común (Verde Esmeralda)</option>
+            <option value="raro">Raro (Azul Zafiro)</option>
+            <option value="epico">Épico (Púrpura Arcano)</option>
+            <option value="legendario">Legendario (Oro Solar)</option>
+            <option value="mitico">Mítico (Carmesí Celestial)</option>
+          </select>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeLootItemModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-xl btn-gold text-xs font-bold">Guardar Ítem</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: JSON EXPORT / IMPORT / RESET                                   -->
+  <!-- ===================================================================== -->
+  <div id="json-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-3">
+    <div class="grimorio-card rounded-2xl w-full max-w-lg p-4 sm:p-5 space-y-3.5">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <h3 class="font-cinzel text-base font-bold text-amber-300">Respaldo JSON del Bestiario</h3>
+        <button onclick="closeJsonModal()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300">✕</button>
+      </div>
+      <p class="text-xs text-slate-400">Copia tu bestiario personalizado o pega un JSON válido para restaurarlo.</p>
+      <textarea id="json-textarea" rows="7" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs font-mono text-emerald-300"></textarea>
+      <div class="grid grid-cols-3 gap-2">
+        <button onclick="copyJsonToClipboard()" class="min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/30 text-amber-200 text-xs font-bold">Copiar JSON</button>
+        <button onclick="importJsonFromTextarea()" class="min-h-[40px] rounded-xl btn-gold text-xs font-bold">Importar</button>
+        <button onclick="resetDefaultBestiary()" class="min-h-[40px] rounded-xl bg-rose-950/80 border border-rose-500/40 text-rose-200 text-xs font-bold">Restaurar 74</button>
+      </div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

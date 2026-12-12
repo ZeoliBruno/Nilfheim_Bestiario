@@ -1,0 +1,17 @@
+GRIMORIO DE NIFLHEIM — App instalable (PWA)
+
+CÓMO INSTALARLA (3 pasos)
+1. Sube TODO el contenido de esta carpeta a un hosting con HTTPS (gratis):
+   - Netlify Drop: entra a app.netlify.com/drop y arrastra la carpeta.
+   - GitHub Pages, Cloudflare Pages o Vercel también sirven.
+2. Abre la dirección que te den desde el teléfono:
+   - Android (Chrome): menú ⋮ → "Instalar app" (o el botón "Instalar app" dentro de ⋯ en la app).
+   - iPhone (Safari): Compartir → "Añadir a pantalla de inicio".
+   - PC (Chrome/Edge): ícono de instalar en la barra de direcciones.
+3. Listo: se abre a pantalla completa, con su ícono, y funciona SIN conexión.
+
+NOTAS
+- NO funciona abriendo index.html con doble clic (los navegadores exigen HTTPS o localhost para instalar apps).
+- Tus datos (criaturas editadas, PS, historial) se guardan en el dispositivo. Usa ⋯ → "Respaldo JSON" para copiarlos.
+- Si cambias la app y vuelves a subirla, el service worker (sw.js) detecta la nueva versión solo.
+- Para un APK de Play Store / archivo .apk: sube la PWA y usa pwabuilder.com con tu URL.
